@@ -55,6 +55,11 @@
 	let width = $state(1024);
 	let height = $state(768);
 	let sceneTop = $state(0);
+	let sceneLeft = $state(0);
+	let viewportWidth = $state(1024);
+	let viewportHeight = $state(768);
+	let crowned = $state(false);
+	let portrait: HTMLElement | undefined;
 	let raf = 0;
 	let last = 0;
 	// Keep the keys at a comfortable size while the walkable area fills the viewport.
@@ -64,16 +69,25 @@
 	const centerX = 0;
 	// Leave space below the keys for the two-line caption.
 	const centerY = 0.12;
-	const leftEdge = $derived(centerX - viewWidth / 2 + 0.26);
-	const rightEdge = $derived(centerX + viewWidth / 2 - 0.26);
-	const topEdge = $derived(centerY - viewHeight / 2 + 0.53);
-	const bottomEdge = $derived(centerY + viewHeight / 2 - 0.13);
+	// The keys stay in the page layout. Map the four viewport edges into their coordinates.
+	const originX = $derived(sceneLeft + width / 2);
+	const originY = $derived(sceneTop + height / 2);
+	const leftEdge = $derived(centerX - originX / unit + 0.21);
+	const rightEdge = $derived(centerX + (viewportWidth - originX) / unit - 0.21);
+	const topEdge = $derived(centerY - originY / unit + (crowned ? 0.59 : 0.47));
+	const bottomEdge = $derived(centerY + (viewportHeight - originY) / unit - 0.09);
 	const active = $derived(new Set(held.map(({ name }) => name)));
 	const [actorX, actorY] = $derived(project(actor.x, actor.y));
-	const clientX = $derived(width / 2 + (actorX - centerX) * unit);
-	const clientY = $derived(sceneTop + height / 2 + (actorY - centerY - 0.23) * unit);
+	const clientX = $derived(originX + (actorX - centerX) * unit);
+	const clientY = $derived(originY + (actorY - centerY - 0.23) * unit);
 	$effect(() => {
 		setWalkerPosition({ x: clientX, y: clientY });
+		if (crowned || active.size === 0 || clientY > 150) return;
+		const photo = portrait?.getBoundingClientRect();
+		const x = photo ? photo.left + photo.width / 2 : viewportWidth / 2;
+		const y = photo ? photo.top + photo.height / 2 : 32;
+		if (Math.hypot(clientX - x, clientY - y) < (photo?.width ?? 40) / 2 + unit * 0.14)
+			crowned = true;
 	});
 
 	function wake() {
@@ -291,17 +305,24 @@
 		look = { x: dx * 0.014, y: dy * 0.01 };
 	}
 
+	function measure() {
+		const rect = svg.getBoundingClientRect();
+		if (!rect.width || !rect.height) return;
+		sceneTop = rect.top;
+		sceneLeft = rect.left;
+		width = rect.width;
+		height = rect.height;
+		viewportWidth = document.documentElement.clientWidth;
+		viewportHeight = window.innerHeight;
+		const x = Math.max(leftEdge, Math.min(rightEdge, actorX));
+		const y = Math.max(topEdge, Math.min(bottomEdge, actorY));
+		if (x !== actorX || y !== actorY) actor = { ...actor, ...unproject(x, y) };
+	}
 	onMount(() => {
+		portrait = document.querySelector<HTMLElement>('[data-profile-card] img') ?? undefined;
 		audio.preload();
-		const observer = new ResizeObserver(([entry]) => {
-			if (!entry.contentRect.width || !entry.contentRect.height) return;
-			sceneTop = svg.getBoundingClientRect().top;
-			width = entry.contentRect.width;
-			height = entry.contentRect.height;
-			const x = Math.max(leftEdge, Math.min(rightEdge, actorX));
-			const y = Math.max(topEdge, Math.min(bottomEdge, actorY));
-			if (x !== actorX || y !== actorY) actor = { ...actor, ...unproject(x, y) };
-		});
+		measure();
+		const observer = new ResizeObserver(measure);
 		observer.observe(svg);
 		let reopenEyes: ReturnType<typeof setTimeout> | undefined;
 		let blinkTimer: ReturnType<typeof setTimeout>;
@@ -338,7 +359,8 @@
 	onkeydown={onKeydown}
 	onkeyup={(event) => release(keyboardSource(event))}
 	onblur={clearInputs}
-	onscroll={() => (sceneTop = svg.getBoundingClientRect().top)}
+	onscroll={measure}
+	onresize={measure}
 	onpointermove={trackPointer}
 />
 
@@ -350,7 +372,7 @@
 		data-facing={facing}
 		data-x={actor.x}
 		data-y={actor.y}
-		transform={`translate(${actorX} ${actorY})`}
+		transform={`translate(${clientX} ${clientY + 0.23 * unit}) scale(${unit})`}
 		aria-hidden="true"
 	>
 		<KeyPadMascot
@@ -364,6 +386,23 @@
 			impact={actor.impact}
 			canBreathe={active.size === 0}
 		/>
+		{#if crowned}
+			<g
+				transform={`translate(0 ${-0.389 - Math.abs(Math.sin(actor.gait)) * actor.strength * 0.018}) rotate(-7)`}
+			>
+				<g class="crown" data-crown>
+					<path
+						d="M-.086 0 -.12 -.115 -.047 -.073 0 -.151 .052 -.073 .12 -.115 .086 0Z"
+						stroke="#694329"
+						stroke-linejoin="round"
+						stroke-width=".014"
+						fill="#ffcd58"
+					/>
+					<path d="M-.078 -.025H.078" stroke="#fff2b1" stroke-width=".013" stroke-linecap="round" />
+					<circle cy="-.067" r=".021" fill="#e06c53" />
+				</g>
+			</g>
+		{/if}
 	</g>
 {/snippet}
 
@@ -420,6 +459,8 @@
 				<KeyFace {id} {key} {height} />
 			</g>
 		{/each}
+	</svg>
+	<svg class="walker-layer" aria-hidden="true">
 		{@render mascot()}
 	</svg>
 	<button
@@ -471,6 +512,32 @@
 	}
 	:global(.dark) .key-pad {
 		--mascot-shadow: #050403;
+	}
+	.walker-layer {
+		position: fixed;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		z-index: 51;
+		pointer-events: none;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.crown {
+			animation: unlock 480ms ease-out;
+		}
+		@keyframes unlock {
+			0% {
+				opacity: 0;
+				transform: translateY(-0.18px) scale(0.6);
+			}
+			60% {
+				opacity: 1;
+				transform: translateY(0.012px) scale(1.12);
+			}
+			100% {
+				transform: translateY(0) scale(1);
+			}
+		}
 	}
 	.scene {
 		position: absolute;
