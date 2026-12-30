@@ -69,6 +69,10 @@
 	const centerX = 0;
 	// Leave space below the keys for the two-line caption.
 	const centerY = 0.12;
+	// Share scene coordinates before the browser measures the viewport and during page transitions.
+	const viewBox = $derived(
+		`${centerX - viewWidth / 2} ${centerY - viewHeight / 2} ${viewWidth} ${viewHeight}`,
+	);
 	// The keys stay in the page layout. Map the four viewport edges into their coordinates.
 	const originX = $derived(sceneLeft + width / 2);
 	const originY = $derived(sceneTop + height / 2);
@@ -372,7 +376,7 @@
 		data-facing={facing}
 		data-x={actor.x}
 		data-y={actor.y}
-		transform={`translate(${clientX} ${clientY + 0.23 * unit}) scale(${unit})`}
+		transform={`translate(${actorX} ${actorY})`}
 		aria-hidden="true"
 	>
 		<KeyPadMascot
@@ -416,7 +420,7 @@
 		role="group"
 		class="scene"
 		bind:this={svg}
-		viewBox={`${centerX - viewWidth / 2} ${centerY - viewHeight / 2} ${viewWidth} ${viewHeight}`}
+		{viewBox}
 		aria-label={t('lab.keyPad.directions')}
 		onlostpointercapture={(event) => release(event.pointerId)}
 		onpointercancel={(event) => release(event.pointerId)}
@@ -460,7 +464,7 @@
 			</g>
 		{/each}
 	</svg>
-	<svg class="walker-layer" aria-hidden="true">
+	<svg class="scene walker-layer" {viewBox} aria-hidden="true">
 		{@render mascot()}
 	</svg>
 	<button
@@ -514,12 +518,8 @@
 		--mascot-shadow: #050403;
 	}
 	.walker-layer {
-		position: fixed;
-		inset: 0;
-		width: 100%;
-		height: 100%;
+		overflow: visible;
 		z-index: 51;
-		pointer-events: none;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.crown {
