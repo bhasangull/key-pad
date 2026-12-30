@@ -324,7 +324,6 @@
 	}
 	onMount(() => {
 		portrait = document.querySelector<HTMLElement>('[data-profile-card] img') ?? undefined;
-		audio.preload();
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(svg);
