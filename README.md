@@ -17,7 +17,7 @@ Use `npm run build` for a production build. Open with `?lang=tr` for Turkish.
 
 ## Sound
 
-The browser synthesizes key presses, releases and footsteps on first use. The walker position is exported for optional backdrop effects.
+Key presses and releases use a short CC0 mechanical keyboard recording. The browser synthesizes the quiet footsteps. The walker position is exported for optional backdrop effects.
 
 ## License
 
